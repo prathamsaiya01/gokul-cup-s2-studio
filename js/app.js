@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s),page=document.body.dataset.page,label={men:'Men',women:'Women',legends:'Legends'};
 const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-let cat='men',team='',code='';
+let cat='men',team='',code='',hostUnlocked=false;
 const title=s=>(s.name||'Jersey '+s.id.split('-')[1])+(s.number?' #'+s.number:'');
 const logo=t=>t.logo?`<img class="team" src="${t.logo}" alt="">`:'';
 const crest=(s,t)=>{const p=ASSETS.jerseys[s.id].logo;return t?.logo?`<img class="crest" src="${t.logo}" alt="" style="left:${p.x*100}%;top:${p.y*100}%;width:${p.w*100}%">`:''};
@@ -32,7 +32,21 @@ host(d){const slots=d.slots[cat],teams=d.teams.filter(t=>t.cat===cat),used=slots
  <h3>Reset and backup</h3><div class="row">${btn('reset','Reset '+label[cat],cat,'class="bad"')}${btn('reset','Reset all allocations','','class="bad"')}${btn('publish','Publish file for audience','','class="main"')}${btn('export','Export snapshot (JSON)')}${btn('csv','Export summary (CSV)')}${backup()}</div>`},
 audience(d){const list=d.teams.filter(t=>t.cat===cat);return`<h2>Jersey gallery</h2>${tabs()}<div class="grid">${list.map(t=>{const id=Allocator.of(d,t.id),a=d.alloc[id],s=a?.revealed&&Allocator.slot(d,id);return`<article class="card"><h3>${logo(t)} ${esc(t.name)}</h3>${s?views(s,t)+`<p>${esc(title(s))}</p><div class="row">${btn('watch','Watch grand reveal',id,'class="main"')}${btn('view','View in 3D',id)}</div>`:'<div class="ph">Awaiting reveal</div>'}</article>`}).join('')||'<p>No franchises in this category yet. Check back soon.</p>'}</div>`},
 owner(d){const t=d.teams.find(t=>t.code===code),id=t&&Allocator.of(d,t.id),s=id&&Allocator.slot(d,id);return`<h2>Owner view</h2><p>This access code is a local demonstration, not secure authentication. Anyone with the data file can read every code.</p><div class="row"><input id="code" placeholder="Access code" value="${esc(code)}">${btn('enter','View my jersey','','class="main"')}${backup()}</div>${t?`<article class="card" style="max-width:520px"><h3>${logo(t)} ${esc(t.name)}</h3>${s?views(s,t)+`<h3>${esc(title(s))}</h3><p>${label[t.cat]}. ${esc(s.desc)}</p><div class="row">${dl(s)}</div>`:'<p>No jersey allocated yet.</p>'}</article>`:code?'<p>That code doesn’t match a franchise on this browser.</p>':''}`}};
-function render(){$('#app').innerHTML=pages[page](Store.load());const s=$('#team');if(s)s.onchange=()=>team=s.value}
+function render(){
+ if(page==='host'&&!hostUnlocked){
+  $('#app').innerHTML=`<section class="card" style="max-width:440px;margin:6vh auto"><h2>Host dashboard login</h2><form id="host-login"><label for="host-password">Password</label><div class="row"><input id="host-password" type="password" autocomplete="current-password" required autofocus><button class="main" type="submit">Log in</button></div><p id="host-login-error" role="alert" aria-live="polite"></p></form></section>`;
+  $('#host-login').addEventListener('submit',e=>{
+   e.preventDefault();
+   const input=$('#host-password');
+   if(input.value==='pratham@123'){hostUnlocked=true;render();return}
+   $('#host-login-error').textContent='Incorrect password.';
+   input.value='';
+   input.focus();
+  });
+  return;
+ }
+ $('#app').innerHTML=pages[page](Store.load());const s=$('#team');if(s)s.onchange=()=>team=s.value
+}
 
 const showFrom=(id,instant)=>{const d=Store.load(),ids=d.slots[cat].map(s=>s.id).filter(k=>d.alloc[k]?.revealed);Reveal.show(ids,null,{start:ids.indexOf(id),instant})};
 const markShown=id=>{const d=Store.load();d.alloc[id].revealed=true;try{Store.save(d)}catch{toast('Could not save reveal status.')}};
@@ -66,5 +80,5 @@ csv:()=>saveText('gokul-cup-2027.csv','\ufeff'+csv(Store.load()),'text/csv'),
 import:()=>pick('.json,application/json',false,async f=>{let n;try{n=JSON.parse(await f[0].text())}catch{}if(!Store.valid(n))return toast('That file is not a valid Gokul Cup export. Nothing changed.');
  if(!await ask('<p>Replace all data in this browser with the imported file?</p>'))return;try{Store.save(n);render();toast('Data imported.')}catch{toast('Not enough storage for this file. Nothing changed.')}})};
 if(typeof document.addEventListener==='function'){if(location.hash.slice(1)in label)cat=location.hash.slice(1);
- document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)acts[b.dataset.act](b.dataset.arg)});addEventListener('storage',render);render();
+ document.addEventListener('click',e=>{if(page==='host'&&!hostUnlocked)return;const b=e.target.closest('[data-act]');if(b)acts[b.dataset.act](b.dataset.arg)});addEventListener('storage',render);render();
  if(page==='audience')fetch('published.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(p=>{if(p&&Store.valid(p)){Store.load=()=>structuredClone(p);render()}}).catch(()=>{})}
